@@ -1,0 +1,198 @@
+generator client {
+  provider                = "prisma-client"
+  output                  = "../src/generated/prisma"
+  engineType              = "client"
+  runtime                 = "nodejs"
+  moduleFormat            = "cjs"
+  generatedFileExtension  = "ts"
+  importFileExtension     = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+  BLOCKED
+}
+
+enum RecordType {
+  CLOCK_IN
+  BREAK_START
+  BREAK_END
+  CLOCK_OUT
+}
+
+enum RecordStatus {
+  CONFIRMED
+  PENDING
+  REJECTED
+  MANUAL
+}
+
+enum RequestType {
+  FORGOT_PUNCH
+  TIME_ADJUSTMENT
+  LATE_JUSTIFICATION
+  EXTERNAL_WORK
+  APP_ISSUE
+}
+
+enum RequestStatus {
+  OPEN
+  APPROVED
+  REJECTED
+}
+
+enum UserRole {
+  ADMIN
+  LEADER
+}
+
+model Company {
+  id         String         @id @default(cuid())
+  name       String
+  createdAt  DateTime       @default(now())
+  employees  Employee[]
+  locations  WorkLocation[]
+  adminUsers AdminUser[]
+}
+
+model AdminUser {
+  id           String    @id @default(cuid())
+  companyId    String
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         UserRole
+  createdAt    DateTime  @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+model Employee {
+  id            String                 @id @default(cuid())
+  companyId     String
+  name          String
+  employeeCode  String
+  pinHash       String
+  role          String
+  department    String?
+  status        EmployeeStatus         @default(ACTIVE)
+  photoUrl      String?
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+
+  company       Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  devices       EmployeeDevice[]
+  shifts        WorkShift[]
+  records       TimeRecord[]
+  requests      AdjustmentRequest[]
+  locationRules EmployeeLocationRule[]
+
+  @@unique([companyId, employeeCode])
+}
+
+model EmployeeDevice {
+  id          String    @id @default(cuid())
+  employeeId  String
+  deviceId    String
+  deviceName  String
+  platform    String
+  authorized  Boolean   @default(false)
+  lastLoginAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, deviceId])
+}
+
+model WorkLocation {
+  id            String     @id @default(cuid())
+  companyId     String
+  name          String
+  latitude      Decimal    @db.Decimal(10, 7)
+  longitude     Decimal    @db.Decimal(10, 7)
+  radiusMeters  Int
+  active        Boolean    @default(true)
+  createdAt     DateTime   @default(now())
+
+  company       Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employeeRules EmployeeLocationRule[]
+}
+
+model EmployeeLocationRule {
+  id         String    @id @default(cuid())
+  employeeId String
+  locationId String
+  createdAt  DateTime  @default(now())
+
+  employee Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  location WorkLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, locationId])
+}
+
+model WorkShift {
+  id                   String   @id @default(cuid())
+  employeeId           String
+  weekday              Int
+  startTime            String
+  breakStartTime       String?
+  breakEndTime         String?
+  endTime              String
+  lateToleranceMinutes Int      @default(10)
+  createdAt            DateTime @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+model TimeRecord {
+  id                String       @id @default(cuid())
+  employeeId        String
+  type              RecordType
+  status            RecordStatus @default(CONFIRMED)
+  recordedAtServer  DateTime
+  recordedAtDevice  DateTime?
+  latitude          Decimal      @db.Decimal(10, 7)
+  longitude         Decimal      @db.Decimal(10, 7)
+  withinAllowedArea Boolean      @default(false)
+  distanceMeters    Int?
+  deviceId          String
+  photoUrl          String?
+  notes             String?
+  createdAt         DateTime     @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+model AdjustmentRequest {
+  id            String         @id @default(cuid())
+  employeeId    String
+  requestType   RequestType
+  referenceDate DateTime
+  requestedTime String?
+  description   String
+  attachmentUrl String?
+  status        RequestStatus  @default(OPEN)
+  reviewedBy    String?
+  reviewedAt    DateTime?
+  reviewNotes   String?
+  createdAt     DateTime       @default(now())
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorType   String
+  actorId     String
+  action      String
+  targetType  String
+  targetId    String
+  detailsJson Json?
+  createdAt   DateTime @default(now())
+}
